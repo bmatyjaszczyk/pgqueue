@@ -2,6 +2,7 @@ from typing import Any
 
 import psycopg
 import pytest
+
 from pgqueue.registry import Task, get_task, register, task
 
 

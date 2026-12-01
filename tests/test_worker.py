@@ -2,10 +2,10 @@ from typing import Any
 
 import psycopg
 import pytest
-from pgqueue.registry import get_task, register
-from pgqueue.worker import fail, load_tasks, run_once
 
 from pgqueue import queue
+from pgqueue.registry import get_task, register
+from pgqueue.worker import fail, load_tasks, run_once
 
 
 def status_of(conn: psycopg.Connection, job_id: int) -> str:

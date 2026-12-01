@@ -1,5 +1,7 @@
+import argparse
 import importlib
 import logging
+import multiprocessing
 import os
 import time
 
@@ -73,10 +75,15 @@ def run_worker(conn: psycopg.Connection, poll_interval: float = 1.0) -> None:
             time.sleep(poll_interval)
 
 
-if __name__ == "__main__":
+def _setup_logging() -> None:
     logging.basicConfig(
-        level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(processName)s %(name)s: %(message)s",
     )
+
+
+def _worker_process() -> None:
+    _setup_logging()
     load_tasks()
     with db.connect(autocommit=True) as conn:
         logger.info("worker started")
@@ -84,3 +91,49 @@ if __name__ == "__main__":
             run_worker(conn)
         except KeyboardInterrupt:
             logger.info("worker stopped")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="pgqueue worker")
+    parser.add_argument(
+        "--workers", type=int, default=1, help="number of worker processes"
+    )
+    args = parser.parse_args()
+
+    _setup_logging()
+    load_tasks()
+
+    processes = [
+        multiprocessing.Process(target=_worker_process, name=f"worker-{i}")
+        for i in range(args.workers)
+    ]
+    for process in processes:
+        process.start()
+
+    try:
+        while True:
+            for i, process in enumerate(processes):
+                processes[i] = _restart_process_if_died(process)
+            time.sleep(1)
+    except KeyboardInterrupt:
+        # Ctrl+C hits every process in the group; children stop on their own,
+        # the parent just waits for them to finish.
+        for process in processes:
+            process.join()
+
+
+def _restart_process_if_died(
+    process: multiprocessing.Process,
+) -> multiprocessing.Process:
+    if not process.is_alive():
+        logger.error(
+            "Worker %s died with code: %s. Restarting", process.name, process.exitcode
+        )
+        new_process = multiprocessing.Process(target=_worker_process, name=process.name)
+        new_process.start()
+        return new_process
+    return process
+
+
+if __name__ == "__main__":
+    main()
