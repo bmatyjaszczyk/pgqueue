@@ -8,7 +8,7 @@ import time
 import psycopg
 
 from pgqueue import db
-from pgqueue.queue import claim
+from pgqueue.queue import SET_STATUS_SQL, claim
 from pgqueue.registry import get_task, registered_names
 
 logger = logging.getLogger(__name__)
@@ -39,14 +39,7 @@ def fail(conn: psycopg.Connection, job_id: int) -> None:
 
 
 def _set_status(conn: psycopg.Connection, job_id: int, status: str) -> None:
-
-    sql = """
-        UPDATE jobs
-        SET status = %s
-        WHERE job_id = %s and status = 'running'
-    """
-
-    cursor = conn.execute(sql, (status, job_id))
+    cursor = conn.execute(SET_STATUS_SQL, (status, job_id))
     if cursor.rowcount == 0:
         logger.warning("job %s: not marked %r, it is no longer running", job_id, status)
 

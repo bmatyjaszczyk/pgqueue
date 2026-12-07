@@ -4,7 +4,7 @@ import psycopg
 import pytest
 
 from pgqueue import queue
-from pgqueue.registry import get_task, register
+from pgqueue.registry import get_task, task
 from pgqueue.worker import fail, load_tasks, run_once
 
 
@@ -23,10 +23,10 @@ def test_run_once_returns_false_on_empty_queue(conn: psycopg.Connection):
 def test_successful_task_is_marked_done(conn: psycopg.Connection):
     calls: list[dict[str, Any]] = []
 
-    def record(payload: dict[str, Any]) -> None:
+    @task
+    def worker_ok(payload: dict[str, Any]) -> None:
         calls.append(payload)
 
-    register("worker_ok", record)
     job_id = queue.enqueue(conn, "worker_ok", {"to": "a@b.pl"})
 
     assert run_once(conn) is True
@@ -37,10 +37,10 @@ def test_successful_task_is_marked_done(conn: psycopg.Connection):
 def test_failing_task_is_marked_failed(
     conn: psycopg.Connection, caplog: pytest.LogCaptureFixture
 ):
-    def boom(payload: dict[str, Any]) -> None:
+    @task
+    def worker_boom(payload: dict[str, Any]) -> None:
         raise RuntimeError("boom")
 
-    register("worker_boom", boom)
     job_id = queue.enqueue(conn, "worker_boom", {})
 
     assert run_once(conn) is True
@@ -56,7 +56,10 @@ def test_unknown_task_is_marked_failed(conn: psycopg.Connection):
 
 
 def test_run_once_processes_only_one_job(conn: psycopg.Connection):
-    register("worker_single", lambda payload: None)
+    @task
+    def worker_single(payload: dict[str, Any]) -> None:
+        pass
+
     first_id = queue.enqueue(conn, "worker_single", {})
     second_id = queue.enqueue(conn, "worker_single", {})
 

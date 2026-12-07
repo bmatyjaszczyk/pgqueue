@@ -11,16 +11,17 @@ def dummy_task(payload: dict[str, Any]) -> None:
 
 
 def test_registered_task_can_be_retrieved():
-    register("retrieve_me", dummy_task)
+    t = Task("retrieve_me", dummy_task, is_async=False)
+    register(t)
 
-    assert get_task("retrieve_me") is dummy_task
+    assert get_task("retrieve_me") is t
 
 
 def test_duplicate_name_raises():
-    register("duplicate", dummy_task)
+    register(Task("duplicate", dummy_task, is_async=False))
 
     with pytest.raises(ValueError):
-        register("duplicate", dummy_task)
+        register(Task("duplicate", dummy_task, is_async=False))
 
 
 def test_unknown_name_raises():
@@ -48,6 +49,19 @@ def test_decorated_task_is_still_callable():
     deco_callable({"x": 1})
 
     assert calls == [{"x": 1}]
+
+
+def test_task_decorator_is_async():
+    @task
+    def deco_async1(payload: dict[str, Any]) -> None:
+        pass
+
+    @task
+    async def deco_async2(payload: dict[str, Any]) -> None:
+        pass
+
+    assert deco_async1.is_async is False
+    assert deco_async2.is_async is True
 
 
 def test_task_enqueue_inserts_job_with_task_name(conn: psycopg.Connection):
